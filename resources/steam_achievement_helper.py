@@ -185,6 +185,127 @@ def _slot(iface, index, restype, *argtypes):
     return CFUNCTYPE(restype, c_void_p, *argtypes)(function)
 
 
+# ---------------------------------------------------------------------------------------------- newer Steam clients
+# In the Nov 2026 beta the client engine's stats object takes the app id by value (not a pointer to a game id), its
+# request call has one more argument, and a method was inserted so the positions moved. Each method is therefore found by the
+# pair of constants its stub stores before it loads its own name; the pair changes with the signature, so finding every
+# method means the new layout. If one is missing the older layout is used unchanged.
+SLOT_SEARCH_RADIUS = 16
+STUB_SCAN_LENGTH = 0x400
+# (method, old position, first constant, second constant); the same on Windows and Linux
+STUB_SPECS = (
+    ("GetNumAchievements", 3, 0xba52364a, 0xbd1a3a0c),
+    ("RequestCurrentStats", 5, 0x2770122a, 0x2a38d2ef),
+    ("GetStat(i32)", 7, 0x8b4d6418, 0x8e17dde4),
+    ("GetStat(f32)", 8, 0xc82b53e2, 0xcaf7c5b6),
+    ("SetStat(i32)", 9, 0xf4097106, 0xf6d6dede),
+    ("SetStat(f32)", 10, 0xb3459d53, 0xb6134a2c),
+    ("GetAchievement", 12, 0x26ba179f, 0x298b7587),
+    ("SetAchievement", 13, 0x9be6cf44, 0x9eb96831),
+    ("ClearAchievement", 14, 0x8c49199d, 0x8f1c308c),
+    ("StoreStats", 16, 0x383f3621, 0x3b0d9ffd),
+)
+
+
+def read_own_memory(address, size):
+    """The bytes at an address of this process, or None when it is not mapped. A write to a pipe from a bad address fails
+    with an error instead of crashing, which is why the read goes that way."""
+    if not address or address < 0:
+        return None
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        libc.write.argtypes = [c_int, c_void_p, ctypes.c_size_t]
+        libc.write.restype = ctypes.c_ssize_t
+        read_end, write_end = os.pipe()
+    except Exception:
+        return None
+    try:
+        if libc.write(write_end, address, size) != size:
+            return None
+        return os.read(read_end, size)
+    except Exception:
+        return None
+    finally:
+        os.close(read_end)
+        os.close(write_end)
+
+
+def imm32_stores(code, end):
+    """The immediates of every "mov dword [memory], imm32" in the bytes before `end`."""
+    found = []
+    for i in range(end - 1):
+        if code[i] != 0xC7:
+            continue
+        modrm = code[i + 1]
+        mode, reg, rm = modrm >> 6, (modrm >> 3) & 7, modrm & 7
+        if reg != 0 or mode == 3 or (mode == 0 and rm == 5):
+            continue
+        length = 1
+        if rm == 4:
+            if i + 2 >= end:
+                continue
+            length += 1
+            if mode == 0 and (code[i + 2] & 7) == 5:
+                length += 4
+        if mode == 1:
+            length += 1
+        elif mode == 2:
+            length += 4
+        at = i + 1 + length
+        if at + 4 > end:
+            continue
+        found.append(struct.unpack("<I", bytes(code[at:at + 4]))[0])
+    return found
+
+
+def stub_has_hash(table, slot, first, second):
+    entry = read_own_memory(table + slot * 8, 8)
+    if entry is None:
+        return False
+    stub = struct.unpack("<Q", entry)[0]
+    if stub == 0:
+        return False
+    code = read_own_memory(stub, STUB_SCAN_LENGTH)
+    if code is None:
+        return False
+    # the constants are stored before the stub loads its names, so the first "lea reg, [rip+disp32]" ends the search
+    end = -1
+    for i in range(len(code) - 6):
+        if code[i] in (0x48, 0x4C) and code[i + 1] == 0x8D and (code[i + 2] & 0xC7) == 0x05:
+            end = i
+            break
+    if end < 0:
+        return False
+    stores = imm32_stores(code, end)
+    return first in stores and second in stores
+
+
+def find_slot_by_hash(table, expected, radius, first, second):
+    """The position nearest to `expected` whose stub carries the two constants, or None."""
+    for distance in range(radius + 1):
+        for slot in ((expected,) if distance == 0 else (expected + distance, expected - distance)):
+            if slot >= 0 and stub_has_hash(table, slot, first, second):
+                return slot
+    return None
+
+
+def peek_name(address):
+    """An achievement's API name read from a pointer, or None when the pointer does not lead to one."""
+    if not address:
+        return None
+    text = bytearray()
+    for i in range(128):
+        one = read_own_memory(address + i, 1)
+        if one is None:
+            return None
+        if one[0] == 0:
+            return text.decode("ascii") if text else None
+        if one[0] < 0x20 or one[0] > 0x7E:
+            return None
+        text.append(one[0])
+    return None
+
+
 def load_steam_library(library_path):
     """Loads steamclient.so (after its own companions, so that it finds them). Returns (module, None) or (None, (code, detail))."""
     library_dir = os.path.dirname(os.path.realpath(library_path))
@@ -411,6 +532,10 @@ class SilentLink(SteamLink):
         self.game = c_uint64(0)
         self._run_frame = None
         self._raw = {}
+        self.app = 0
+        self.new_layout = False
+        self.layout_note = "old"
+        self.name_candidates = []
 
     @staticmethod
     def open(library_path, steam_folder, app_id):
@@ -486,6 +611,9 @@ class SilentLink(SteamLink):
             link.close()
             return None, ("silent_unavailable", "client stats slots")
         link._raw = slots
+        link.app = app_id & 0xFFFFFF
+        if link._bind_new_layout():
+            return link, None
         ref = lambda: byref(link.game)
         link._request = lambda this: slots["request"](this, ref())
         link._count = lambda this: slots["count"](this, ref())
@@ -497,7 +625,86 @@ class SilentLink(SteamLink):
         link.bind_stat_calls(False)
         return link, None
 
+    def _bind_new_layout(self):
+        """Newer Steam clients: every method found by its stub constants and called with the app id by value. Returns False,
+        with the reason in layout_note, when any method is not found (the older layout is then used)."""
+        if ctypes.sizeof(c_void_p) != 8:
+            return False
+        stats = self.stats
+        table = ctypes.cast(stats, POINTER(c_void_p))[0]
+        slots = {}
+        missing = []
+        for name, expected, first, second in STUB_SPECS:
+            slot = find_slot_by_hash(table, expected, SLOT_SEARCH_RADIUS, first, second)
+            if slot is None:
+                missing.append(name)
+            else:
+                slots[name] = slot
+        if missing:
+            self.layout_note = "old (no stub match for " + " ".join(missing) + ")"
+            return False
+        self.layout_note = "new " + " ".join(name + "=" + str(slots[name]) for name, e, f, g in STUB_SPECS)
+
+        app = self.app
+        request = _slot(stats, slots["RequestCurrentStats"], c_bool, c_uint32, c_uint32)
+        count = _slot(stats, slots["GetNumAchievements"], c_uint32, c_uint32)
+        get_time = _slot(stats, slots["GetAchievement"], c_bool, c_uint32, c_char_p, POINTER(c_bool), POINTER(c_uint32))
+        set_ach = _slot(stats, slots["SetAchievement"], c_bool, c_uint32, c_char_p)
+        clear_ach = _slot(stats, slots["ClearAchievement"], c_bool, c_uint32, c_char_p)
+        store = _slot(stats, slots["StoreStats"], c_bool, c_uint32)
+        get_int = _slot(stats, slots["GetStat(i32)"], c_bool, c_uint32, c_char_p, POINTER(c_int))
+        get_float = _slot(stats, slots["GetStat(f32)"], c_bool, c_uint32, c_char_p, POINTER(c_float))
+        set_int = _slot(stats, slots["SetStat(i32)"], c_bool, c_uint32, c_char_p, c_int)
+        set_float = _slot(stats, slots["SetStat(f32)"], c_bool, c_uint32, c_char_p, c_float)
+        if not all((request, count, get_time, set_ach, clear_ach, store, get_int, get_float, set_int, set_float)):
+            self.layout_note = "old (a matched stub has no function)"
+            return False
+
+        self._request = lambda this: request(this, app, 0)
+        self._count = lambda this: count(this, app)
+        self._get_time = lambda this, name, achieved, when: get_time(this, app, name, achieved, when)
+        self._set = lambda this, name: set_ach(this, app, name)
+        self._clear = lambda this, name: clear_ach(this, app, name)
+        self._store = lambda this: store(this, app)
+        self._get_int = lambda this, name, out: get_int(this, app, name, out)
+        self._get_float = lambda this, name, out: get_float(this, app, name, out)
+        self._set_int = lambda this, name, value: set_int(this, app, name, value)
+        self._set_float = lambda this, name, value: set_float(this, app, name, value)
+
+        # the method that names an achievement by index has no known constants; it sits between the count and the request,
+        # so those positions are the candidates and one is picked by what it returns (see resolve_name_slot)
+        first = slots["GetNumAchievements"] + 1
+        last = slots["RequestCurrentStats"] - 1
+        self.name_candidates = list(range(first, last + 1)) or [first]
+        self._name_at = lambda this, index: None
+        self.new_layout = True
+        return True
+
+    def resolve_name_slot(self):
+        """New layout, once the game's stats are loaded: asks each candidate for the first achievement's name and keeps the
+        one that answers with a real name. A game without achievements has nothing to name, so the first candidate stands."""
+        total = self.achievement_count()
+        for slot in self.name_candidates:
+            if total > 0:
+                probe = _slot(self.stats, slot, c_void_p, c_uint32, c_uint32)
+                if not probe:
+                    continue
+                try:
+                    pointer = probe(self.stats, self.app, 0)
+                except Exception:
+                    continue
+                if not peek_name(pointer):
+                    continue
+            raw = _slot(self.stats, slot, c_char_p, c_uint32, c_uint32)
+            app = self.app
+            self._name_at = lambda this, index: raw(this, app, index)
+            self.layout_note += " name=" + str(slot)
+            return True
+        return False
+
     def bind_stat_calls(self, swapped):
+        if self.new_layout:
+            return None
         order = (SILENT_GET_FLOAT, SILENT_GET_INT, SILENT_SET_FLOAT, SILENT_SET_INT) if swapped else (SILENT_GET_INT, SILENT_GET_FLOAT, SILENT_SET_INT, SILENT_SET_FLOAT)
         game = POINTER(c_uint64)
         stats = self.stats
@@ -675,6 +882,8 @@ def parse_stat_entry(raw, with_value):
 
 def detect_stat_order(link, entries):
     """Checks the int / float slot order once, on the first stat Steam answers for."""
+    if getattr(link, "new_layout", False):
+        return              # found by their constants, so the order is known
     for kind, name, text in entries:
         known_int, x = link.read_stat("i", name)
         known_float, y = link.read_stat("f", name)
@@ -815,7 +1024,13 @@ def main(argv):
                 return
             came, answer = link.wait_for_callback(CALLBACK_STATS_RECEIVED, options.app_id, 8)
             if not came or answer != RESULT_OK:
-                Report.write({"ok": False, "error": "game_stats_not_owned_or_unavailable", "result": answer})
+                failure = {"ok": False, "error": "game_stats_not_owned_or_unavailable", "result": answer}
+                if options.silent:
+                    failure["probe"] = "layout=" + getattr(link, "layout_note", "")
+                Report.write(failure)
+                return
+            if getattr(link, "new_layout", False) and not link.resolve_name_slot():
+                Report.fail("silent_unavailable", "achievement name method not found (" + link.layout_note + ")")
                 return
 
             if options.command == "status":

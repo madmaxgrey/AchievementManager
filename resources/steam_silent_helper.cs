@@ -294,6 +294,8 @@ namespace SteamAchievementSync
             public GetStatFloatFn GetFloat;
             public SetStatIntFn SetInt;
             public SetStatFloatFn SetFloat;
+            public AppNameAtFn NameNew;               // new layout only: the name-by-index method once it is picked
+            public List<int> NameCandidates;
         }
 
         // The stat calls come as int / float pairs at positions 7 to 10. Windows' compiler lays an overloaded pair out in
@@ -305,6 +307,245 @@ namespace SteamAchievementSync
             api.GetInt = GetDelegate<GetStatIntFn>(api.Stats, getInt);
             api.SetFloat = GetDelegate<SetStatFloatFn>(api.Stats, setFloat);
             api.SetInt = GetDelegate<SetStatIntFn>(api.Stats, setInt);
+        }
+
+        // ---- Newer Steam clients (Nov 2026 beta): the stats interface takes the app id by value instead of a pointer to a
+        // game id, RequestCurrentStats has one more argument, and a method was inserted so the positions moved. Every
+        // method is found by the pair of constants its stub stores before it loads its own name (the same way SamRewritten
+        // does it); the pair also changes with the signature, so finding all of them means the new layout. If any is
+        // missing the older layout below is used unchanged.
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.I1)]
+        delegate bool AppRequestFn(IntPtr thisPtr, uint app, uint flags);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.I1)]
+        delegate bool AppCallFn(IntPtr thisPtr, uint app);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate uint AppCountFn(IntPtr thisPtr, uint app);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate IntPtr AppNameAtFn(IntPtr thisPtr, uint app, uint index);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.I1)]
+        delegate bool AppGetAchFn(IntPtr thisPtr, uint app, [MarshalAs(UnmanagedType.LPStr)] string name, [MarshalAs(UnmanagedType.I1)] ref bool achieved, ref uint unlockTime);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.I1)]
+        delegate bool AppNamedFn(IntPtr thisPtr, uint app, [MarshalAs(UnmanagedType.LPStr)] string name);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.I1)]
+        delegate bool AppGetStatIntFn(IntPtr thisPtr, uint app, [MarshalAs(UnmanagedType.LPStr)] string name, ref int value);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.I1)]
+        delegate bool AppGetStatFloatFn(IntPtr thisPtr, uint app, [MarshalAs(UnmanagedType.LPStr)] string name, ref float value);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.I1)]
+        delegate bool AppSetStatIntFn(IntPtr thisPtr, uint app, [MarshalAs(UnmanagedType.LPStr)] string name, int value);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.I1)]
+        delegate bool AppSetStatFloatFn(IntPtr thisPtr, uint app, [MarshalAs(UnmanagedType.LPStr)] string name, float value);
+
+        [DllImport("kernel32.dll")]
+        static extern IntPtr GetCurrentProcess();
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool ReadProcessMemory(IntPtr hProcess, IntPtr lpBaseAddress, byte[] lpBuffer, UIntPtr nSize, out UIntPtr lpNumberOfBytesRead);
+
+        static bool NewAbi = false;
+        static string AbiNote = "old";
+
+        // read through the kernel, which answers false for an address that is not mapped instead of crashing
+        static bool ReadOwnMemory(IntPtr address, byte[] buffer)
+        {
+            try
+            {
+                UIntPtr read;
+                return ReadProcessMemory(GetCurrentProcess(), address, buffer, (UIntPtr)(uint)buffer.Length, out read) && read.ToUInt64() == (ulong)buffer.Length;
+            }
+            catch (Exception) { return false; }
+        }
+
+        class StubSpec
+        {
+            public string Name;
+            public int Expected;
+            public uint H0, H1;
+            public StubSpec(string name, int expected, uint h0, uint h1) { Name = name; Expected = expected; H0 = h0; H1 = h1; }
+        }
+
+        const int StubScanLength = 0x400;
+        const int SlotSearchRadius = 16;
+
+        // the immediates of every "mov dword [memory], imm32" in the bytes before `end`
+        static List<uint> Imm32Stores(byte[] code, int end)
+        {
+            var found = new List<uint>();
+            for (int i = 0; i + 1 < end; i++)
+            {
+                if (code[i] != 0xC7) continue;
+                int modrm = code[i + 1];
+                int md = modrm >> 6, reg = (modrm >> 3) & 7, rm = modrm & 7;
+                if (reg != 0 || md == 3 || (md == 0 && rm == 5)) continue;
+                int length = 1;
+                if (rm == 4)
+                {
+                    if (i + 2 >= end) continue;
+                    int sib = code[i + 2];
+                    length += 1;
+                    if (md == 0 && (sib & 7) == 5) length += 4;
+                }
+                if (md == 1) length += 1;
+                else if (md == 2) length += 4;
+                int at = i + 1 + length;
+                if (at + 4 > end) continue;
+                found.Add(BitConverter.ToUInt32(code, at));
+            }
+            return found;
+        }
+
+        static bool StubHasHash(IntPtr vtable, int slot, uint h0, uint h1)
+        {
+            var entry = new byte[IntPtr.Size];
+            if (!ReadOwnMemory(new IntPtr(vtable.ToInt64() + (long)slot * IntPtr.Size), entry)) return false;
+            long stub = IntPtr.Size == 8 ? BitConverter.ToInt64(entry, 0) : BitConverter.ToInt32(entry, 0);
+            if (stub == 0) return false;
+            var code = new byte[StubScanLength];
+            if (!ReadOwnMemory(new IntPtr(stub), code)) return false;
+
+            // the constants are stored before the stub loads its names, so the first "lea reg, [rip+disp32]" ends the search
+            int end = -1;
+            for (int i = 0; i + 7 <= code.Length; i++)
+            {
+                if ((code[i] == 0x48 || code[i] == 0x4C) && code[i + 1] == 0x8D && (code[i + 2] & 0xC7) == 0x05) { end = i; break; }
+            }
+            if (end < 0) return false;
+            List<uint> stores = Imm32Stores(code, end);
+            return stores.Contains(h0) && stores.Contains(h1);
+        }
+
+        // the slot nearest to `expected` whose stub carries the two constants, or -1
+        static int FindSlotByHash(IntPtr vtable, int expected, int radius, uint h0, uint h1)
+        {
+            for (int d = 0; d <= radius; d++)
+            {
+                for (int side = 0; side < 2; side++)
+                {
+                    if (d == 0 && side == 1) continue;
+                    int slot = side == 0 ? expected + d : expected - d;
+                    if (slot < 0) continue;
+                    if (StubHasHash(vtable, slot, h0, h1)) return slot;
+                }
+            }
+            return -1;
+        }
+
+        static readonly StubSpec[] StubSpecs = new StubSpec[]
+        {
+            new StubSpec("GetNumAchievements", 3, 0xba52364a, 0xbd1a3a0c),
+            new StubSpec("RequestCurrentStats", 5, 0x2770122a, 0x2a38d2ef),
+            new StubSpec("GetStat(i32)", 7, 0x8b4d6418, 0x8e17dde4),
+            new StubSpec("GetStat(f32)", 8, 0xc82b53e2, 0xcaf7c5b6),
+            new StubSpec("SetStat(i32)", 9, 0xf4097106, 0xf6d6dede),
+            new StubSpec("SetStat(f32)", 10, 0xb3459d53, 0xb6134a2c),
+            new StubSpec("GetAchievement", 12, 0x26ba179f, 0x298b7587),
+            new StubSpec("SetAchievement", 13, 0x9be6cf44, 0x9eb96831),
+            new StubSpec("ClearAchievement", 14, 0x8c49199d, 0x8f1c308c),
+            new StubSpec("StoreStats", 16, 0x383f3621, 0x3b0d9ffd),
+        };
+
+        // Binds the new layout to the same call shapes the rest of the helper uses (the game id is cut down to the app id
+        // here). False, with the reason in `note`, when any method is not found: the older layout is then used.
+        static bool BindNewApi(Api api, IntPtr stats, out string note)
+        {
+            note = "old";
+            if (IntPtr.Size != 8) return false;
+            IntPtr vtable = Marshal.ReadIntPtr(stats);
+            var slots = new Dictionary<string, int>();
+            var missing = new StringBuilder();
+            foreach (StubSpec spec in StubSpecs)
+            {
+                int slot = FindSlotByHash(vtable, spec.Expected, SlotSearchRadius, spec.H0, spec.H1);
+                if (slot < 0) missing.Append(spec.Name).Append(" ");
+                else slots[spec.Name] = slot;
+            }
+            if (missing.Length > 0) { note = "old (no stub match for " + missing.ToString().Trim() + ")"; return false; }
+
+            var list = new StringBuilder();
+            foreach (StubSpec spec in StubSpecs) list.Append(spec.Name).Append("=").Append(slots[spec.Name]).Append(" ");
+            note = "new " + list.ToString().Trim();
+
+            var request = GetDelegate<AppRequestFn>(stats, slots["RequestCurrentStats"]);
+            var store = GetDelegate<AppCallFn>(stats, slots["StoreStats"]);
+            var count = GetDelegate<AppCountFn>(stats, slots["GetNumAchievements"]);
+            var getAch = GetDelegate<AppGetAchFn>(stats, slots["GetAchievement"]);
+            var setAch = GetDelegate<AppNamedFn>(stats, slots["SetAchievement"]);
+            var clearAch = GetDelegate<AppNamedFn>(stats, slots["ClearAchievement"]);
+            var getInt = GetDelegate<AppGetStatIntFn>(stats, slots["GetStat(i32)"]);
+            var getFloat = GetDelegate<AppGetStatFloatFn>(stats, slots["GetStat(f32)"]);
+            var setInt = GetDelegate<AppSetStatIntFn>(stats, slots["SetStat(i32)"]);
+            var setFloat = GetDelegate<AppSetStatFloatFn>(stats, slots["SetStat(f32)"]);
+
+            api.Request = (IntPtr t, ref ulong g) => request(t, (uint)g, 0u);
+            api.Store = (IntPtr t, ref ulong g) => store(t, (uint)g);
+            api.Count = (IntPtr t, ref ulong g) => count(t, (uint)g);
+            api.NameAt = (IntPtr t, ref ulong g, uint i) => api.NameNew == null ? IntPtr.Zero : api.NameNew(t, (uint)g, i);
+            api.GetAch = (IntPtr t, ref ulong g, string n, ref bool a, ref uint u) => getAch(t, (uint)g, n, ref a, ref u);
+            api.SetAch = (IntPtr t, ref ulong g, string n) => setAch(t, (uint)g, n);
+            api.ClearAch = (IntPtr t, ref ulong g, string n) => clearAch(t, (uint)g, n);
+            api.GetInt = (IntPtr t, ref ulong g, string n, ref int v) => getInt(t, (uint)g, n, ref v);
+            api.GetFloat = (IntPtr t, ref ulong g, string n, ref float v) => getFloat(t, (uint)g, n, ref v);
+            api.SetInt = (IntPtr t, ref ulong g, string n, int v) => setInt(t, (uint)g, n, v);
+            api.SetFloat = (IntPtr t, ref ulong g, string n, float v) => setFloat(t, (uint)g, n, v);
+
+            // the method that names an achievement by index has no known stub constants; it sits between the count and the
+            // request, so those slots are the candidates and one is picked by what it returns (see ResolveNameSlot)
+            int first = slots["GetNumAchievements"] + 1;
+            int last = slots["RequestCurrentStats"] - 1;
+            api.NameCandidates = new List<int>();
+            for (int s = first; s <= last; s++) api.NameCandidates.Add(s);
+            if (api.NameCandidates.Count == 0) api.NameCandidates.Add(first);
+            return true;
+        }
+
+        // an achievement's API name as plain text, or null when the pointer is not one
+        static string PeekName(IntPtr pointer)
+        {
+            if (pointer == IntPtr.Zero) return null;
+            var one = new byte[1];
+            var text = new StringBuilder();
+            for (int i = 0; i < 128; i++)
+            {
+                if (!ReadOwnMemory(new IntPtr(pointer.ToInt64() + i), one)) return null;
+                if (one[0] == 0) return text.Length > 0 ? text.ToString() : null;
+                if (one[0] < 0x20 || one[0] > 0x7E) return null;
+                text.Append((char)one[0]);
+            }
+            return null;
+        }
+
+        // New layout only, once the game's stats are loaded: pick the name-by-index method among the candidates by asking it
+        // for the first achievement. A game with no achievements has nothing to name, so the first candidate stands.
+        static bool ResolveNameSlot(Api api, IntPtr stats)
+        {
+            uint total = api.Count(stats, ref Game);
+            foreach (int slot in api.NameCandidates)
+            {
+                api.NameNew = GetDelegate<AppNameAtFn>(stats, slot);
+                if (total == 0) { AbiNote += " name=" + slot; return true; }
+                string name = null;
+                try { name = PeekName(api.NameNew(stats, (uint)Game, 0)); } catch (Exception) { name = null; }
+                if (name != null) { AbiNote += " name=" + slot; return true; }
+            }
+            api.NameNew = null;
+            return false;
         }
 
         class StatEntry
@@ -399,6 +640,10 @@ namespace SteamAchievementSync
 
         // Steam answers a request with a callback that carries the game id (first 8 bytes) and a result code (the next 4).
         // The client engine only delivers callbacks while it is being run, so it is run on every round.
+        // what Steam delivered while we waited (callback id, and the game id inside it), for the failure report
+        static StringBuilder Trace = new StringBuilder();
+        static int TraceCount = 0;
+
         static bool WaitForCallback(int callbackId, int seconds, out int result)
         {
             result = 0;
@@ -410,6 +655,14 @@ namespace SteamAchievementSync
                 CallbackMsg msg = new CallbackMsg();
                 while (Steam_BGetCallback(Pipe, ref msg))
                 {
+                    if (TraceCount < 40)
+                    {
+                        TraceCount++;
+                        Trace.Append(msg.m_iCallback).Append("/size").Append(msg.m_cubParam);
+                        if (msg.m_pubParam != IntPtr.Zero && msg.m_cubParam >= 8) Trace.Append("/g").Append(Marshal.ReadInt64(msg.m_pubParam) & 0xFFFFFF).Append("/id0x").Append(Marshal.ReadInt64(msg.m_pubParam).ToString("x"));
+                        if (msg.m_pubParam != IntPtr.Zero && msg.m_cubParam >= 12) Trace.Append("/r").Append(Marshal.ReadInt32(msg.m_pubParam, 8));
+                        Trace.Append(" ");
+                    }
                     if (msg.m_iCallback == callbackId && msg.m_pubParam != IntPtr.Zero)
                     {
                         ulong gameId = (ulong)Marshal.ReadInt64(msg.m_pubParam);
@@ -547,7 +800,7 @@ namespace SteamAchievementSync
                 float probeFloat = 0;
                 if (api.GetInt(api.Stats, ref Game, e.Name, ref probeInt) || api.GetFloat(api.Stats, ref Game, e.Name, ref probeFloat))
                 {
-                    if (OrderIsSwapped(api, e)) BindStatApi(api, true);
+                    if (!NewAbi && OrderIsSwapped(api, e)) BindStatApi(api, true);
                     break;
                 }
             }
@@ -711,14 +964,19 @@ namespace SteamAchievementSync
 
                     var api = new Api();
                     api.Stats = stats;
-                    api.Request = GetDelegate<GameCallFn>(stats, SlotRequest);
-                    api.Store = GetDelegate<GameCallFn>(stats, SlotStore);
-                    api.Count = GetDelegate<CountFn>(stats, SlotCount);
-                    api.NameAt = GetDelegate<NameAtFn>(stats, SlotName);
-                    api.GetAch = GetDelegate<GetAchFn>(stats, SlotGetAch);
-                    api.SetAch = GetDelegate<NamedCallFn>(stats, SlotSetAch);
-                    api.ClearAch = GetDelegate<NamedCallFn>(stats, SlotClearAch);
-                    BindStatApi(api, false);
+                    // newer Steam clients first (found by their stub constants); otherwise the older fixed positions
+                    NewAbi = BindNewApi(api, stats, out AbiNote);
+                    if (!NewAbi)
+                    {
+                        api.Request = GetDelegate<GameCallFn>(stats, SlotRequest);
+                        api.Store = GetDelegate<GameCallFn>(stats, SlotStore);
+                        api.Count = GetDelegate<CountFn>(stats, SlotCount);
+                        api.NameAt = GetDelegate<NameAtFn>(stats, SlotName);
+                        api.GetAch = GetDelegate<GetAchFn>(stats, SlotGetAch);
+                        api.SetAch = GetDelegate<NamedCallFn>(stats, SlotSetAch);
+                        api.ClearAch = GetDelegate<NamedCallFn>(stats, SlotClearAch);
+                        BindStatApi(api, false);
+                    }
                     if (api.Request == null || api.Store == null || api.Count == null || api.NameAt == null || api.GetAch == null || api.SetAch == null || api.ClearAch == null
                         || api.GetInt == null || api.GetFloat == null || api.SetInt == null || api.SetFloat == null)
                     {
@@ -737,9 +995,19 @@ namespace SteamAchievementSync
                     if (!requested) { WriteOutput(Fail("request_current_stats_failed", null)); return; }
 
                     int answer;
-                    if (!WaitForCallback(1101, 8, out answer) || answer != 1)
+                    bool received = WaitForCallback(1101, 8, out answer) && answer == 1;
+                    // if Steam's reply for this game was not seen, the stats may still be loaded: go on when achievements can be listed
+                    uint loaded = received ? 0 : api.Count(stats, ref Game);
+                    if (!received && loaded == 0)
                     {
-                        WriteOutput("{\"ok\":false,\"error\":\"game_stats_not_owned_or_unavailable\",\"result\":" + answer + "}");
+                        string seenText = Trace.Length == 0 ? "none" : Trace.ToString().Trim();
+                        WriteOutput("{\"ok\":false,\"error\":\"game_stats_not_owned_or_unavailable\",\"result\":" + answer + ",\"probe\":\"layout=" + EscapeJson(AbiNote) + " game=" + Game + " request_accepted=" + requested + " achievements_listed=" + loaded + " callbacks_seen=" + EscapeJson(seenText) + "\"}");
+                        return;
+                    }
+
+                    if (NewAbi && !ResolveNameSlot(api, stats))
+                    {
+                        WriteOutput(Fail("silent_unavailable", "achievement name method not found (" + AbiNote + ")"));
                         return;
                     }
 
