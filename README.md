@@ -3,11 +3,11 @@
 A [Millennium](https://steambrew.app) plugin that adds an **Achievement Manager** button next to *View My Achievements* on a game's page in the Steam library. The button opens a window styled like Steam's own game Properties window, where you can unlock or lock the game's achievements on your Steam account.
 
 - every achievement of the game as a card: icon, name, description, unlock date, **toggle**
-- a navigation column that filters the list: **All achievements / Unlocked / Locked / Changed**, with counts; search and sort on top
+- a filter for the list: **All achievements / Unlocked / Locked / Changed**, with counts (a navigation column in the Classic design, a dropdown in the others); search and sort on top
 - under each achievement, the share of all players who have it (Steam's public numbers, fetched from Steam's Web API with just the game's app ID)
 - a **Stats** view for the game's numeric stats (kills, distance and the like): change a value and press Apply; Steam's own limits for each stat apply
 - *Unlock shown* / *Lock shown* for whatever the search and filter currently show
-- four **window designs** to pick from in the plugin's settings (**Window design**): Classic, Showcase (a tile grid), Table (selection boxes for bulk changes) and Split (a list with a large detail pane). The choice applies the next time the window opens
+- five **window designs** to pick from in the plugin's settings (**Window design**): Classic, Showcase (a tile grid), Table (selection boxes for bulk changes), Journal (a header with a count for each rarity tier and a two-column list) and Ledger (a plain list with the description and rarity on every row). The Split design from 1.x was replaced; a saved Split choice moves to Journal. The choice applies the next time the window opens.
 - **Silent mode** (off by default, switch it on in the plugin settings): unlocks, locks and stat edits are made without Steam showing you as playing the game to your friends. If it does not work for a game, turn it off to use the normal way
 - changes are **staged** first; **Apply** asks for a confirmation, then writes them to your Steam account and waits for Steam to confirm the save
 - after a successful Apply, the plugin refreshes Steam’s cached achievement data for that game page, so re-locked achievements update without restarting or reloading the Steam UI
