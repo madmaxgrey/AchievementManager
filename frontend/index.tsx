@@ -1,5 +1,5 @@
 // @ts-nocheck
-/* Achievement Manager 1.15.1. Adds a button next to "View My Achievements" that opens a Steam-styled window for unlocking and locking achievements. */
+/* Achievement Manager 2.0.0. Adds a button next to "View My Achievements" that opens a Steam-styled window for unlocking and locking achievements. */
 import { definePlugin, Field } from 'millennium';
 
 const React = (window as any).SP_REACT;
@@ -376,7 +376,7 @@ const explain = res => {
 
 
 // Steam's logo, as a 24x24 SVG path (drawn in the loading screen)
-const PLUGIN_VERSION = '1.15.1';   // keep in step with millennium.toml; shown in diagnose() reports
+const PLUGIN_VERSION = '2.0.0';   // keep in step with millennium.toml; shown in diagnose() reports
 
 const STEAM_LOGO = 'M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z';
 
@@ -444,8 +444,8 @@ const CSS = `
 /* the modal Steam wraps around us: no padding, no colour of its own */
 .amw-outer,.amw-modal{padding:0 !important;margin:0 !important;max-width:none !important;width:100% !important;height:100% !important}
 
-/* The window is built from the same parts as Steam's game Properties window (the classes below are Steam's own), so the
-   user's theme styles it the way it styles that window. Only the layout is ours. It fills the whole popup. */
+/* Every class in the Classic window is our own (a Steam update removed Steam's class names), and so is its layout. The
+   controls inside are Steam's own components. It fills the whole popup. */
 .amw-root{position:fixed;inset:0;display:flex;flex-direction:row;box-sizing:border-box;height:auto;min-height:0;overflow:visible;font-family:"Motiva Sans",Arial,Helvetica,sans-serif}
 .amw-root .amw-side{flex:0 0 220px;max-width:220px;min-width:0;min-height:0;box-sizing:border-box;overflow:visible}
 .amw-root .amw-nav{flex:0 1 auto;min-height:0}
@@ -494,16 +494,14 @@ const CSS = `
 .amw-root .amw-center{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px}
 .amw-root .amw-center .amw-msg{max-width:520px;text-align:center;line-height:1.4;opacity:.75}
 
-/* only when Steam's own styling of those classes is not there (a Steam update renamed them): a plain look of our own */
+/* the navigation column; colours are mixes of the text colour, so it sits on any dialog background */
 .amw-backdrop{position:fixed;inset:0;pointer-events:none}
-.amw-fallback{background:#1a1f27;color:#dcdedf}
-.amw-fallback .amw-side{background:#161b22;padding:36px 0 16px;display:flex;flex-direction:column}
-.amw-fallback .amw-game{padding:0 24px 20px;color:#1a9fff;font-size:17px;font-weight:700;text-transform:uppercase}
-.amw-fallback .amw-nav{display:flex;flex-direction:column}
-.amw-fallback .amw-nav-item{display:flex;align-items:center;padding:10px 8px 10px 24px;font-size:14px;color:#b8bcbf}
-.amw-fallback .amw-nav-item:hover{background:rgba(255,255,255,.07)}
-.amw-fallback .amw-nav-item.amw-on{background:#3d4450;color:#fff}
-.amw-fallback .amw-main{background:#1c222b}
+.amw-root .amw-side{display:flex;flex-direction:column;padding:36px 0 16px;background:color-mix(in srgb, currentColor 6%, transparent)}
+.amw-root .amw-game{padding:0 24px 20px;color:var(--amw-title,#1a9fff);font-size:17px;font-weight:700;text-transform:uppercase;overflow-wrap:anywhere}
+.amw-root .amw-nav{display:flex;flex-direction:column}
+.amw-root .amw-nav-item{display:flex;align-items:center;padding:10px 8px 10px 24px;font-size:14px;color:color-mix(in srgb, currentColor 75%, transparent)}
+.amw-root .amw-nav-item:hover{background:color-mix(in srgb, currentColor 9%, transparent)}
+.amw-root .amw-nav-item.amw-on{background:color-mix(in srgb, currentColor 18%, transparent);color:inherit}
 `;
 
 /* ═════════════ window designs ═════════════ */
@@ -513,11 +511,17 @@ const DESIGNS = [
   ['classic', 'Classic', 'A navigation column on the left and one card per achievement, like Steam\'s game Properties window.'],
   ['showcase', 'Showcase', 'A grid of achievement tiles with a rarity bar. Click a tile to unlock or lock it.'],
   ['table', 'Table', 'A compact table with tick boxes, so many achievements can be unlocked or locked together.'],
-  ['split', 'Split', 'A list on the left and a large detail pane on the right, with a rarity tier and one Unlock or Lock button.'],
+  ['journal', 'Journal', 'A progress header with a count for each rarity tier, and a two-column list with a switch on every row.'],
+  ['ledger', 'Ledger', 'A single list where every row shows the achievement\'s description and rarity, with a switch on the right.'],
 ];
 const DESIGN_KEY = 'achievement-manager.design';
 function readDesign() {
-  try { const v = window.localStorage.getItem(DESIGN_KEY); if (DESIGNS.some(d => d[0] === v)) return v; } catch (e) { /* storage unavailable */ }
+  try {
+    const v = window.localStorage.getItem(DESIGN_KEY);
+    if (v === 'split' || v === 'tiers' || v === 'dashboard') return 'journal';   // these designs were dropped before 2.0.0 was released
+    if (v === 'expandable') return 'ledger';
+    if (DESIGNS.some(d => d[0] === v)) return v;
+  } catch (e) { /* storage unavailable */ }
   return 'classic';
 }
 function writeDesign(id) {
@@ -608,28 +612,27 @@ const ALT_CSS = `
 .amx-bulk{flex:none;display:flex;align-items:center;gap:8px;min-height:32px}
 .amx-bulk .amx-sub{flex:1 1 auto;min-width:0;margin-right:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-/* split */
-.amx-split{flex:1 1 0;min-height:0;display:flex;gap:16px}
-.amx-splitlist{flex:none;width:350px;display:flex;flex-direction:column;gap:10px;min-height:0}
-.amx-srow{flex:none;display:flex;align-items:center;gap:10px;padding:6px 10px 6px 6px;border-radius:4px;cursor:pointer;border:1px solid transparent}
-.amx-srow:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
-.amx-srow.amx-picked{background:color-mix(in srgb,currentColor 14%,transparent);border-color:color-mix(in srgb,currentColor 30%,transparent)}
-.amx-srow.amx-changed{box-shadow:inset 3px 0 0 color-mix(in srgb,currentColor 60%,transparent)}
-.amx-srow:focus-visible{outline:2px solid color-mix(in srgb,currentColor 60%,transparent);outline-offset:1px}
-.amw-root .amx-srow .amw-rowicon{width:36px;height:36px;border-radius:3px}
-.amx-srow .amx-ctitle{font-size:13px;line-height:17px}
-.amx-srow .amx-ctitle,.amx-srow .amx-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.amx-srow .amw-rowtoggle{flex:none;min-width:0}
-.amx-pane{flex:1 1 0;min-width:0;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:14px;padding:22px;border-radius:6px;border:1px solid color-mix(in srgb,currentColor 12%,transparent);background:color-mix(in srgb,currentColor 6%,transparent)}
-.amx-panehead{display:flex;align-items:center;gap:18px}
-.amw-root .amx-pane .amw-rowicon{width:96px;height:96px;border-radius:6px}
-.amx-pane .amx-ctitle{font-size:20px;line-height:26px}
-.amx-tier{display:inline-block;align-self:flex-start;margin-top:6px;padding:1px 9px;border-radius:999px;font-size:11px;font-weight:600;background:color-mix(in srgb,currentColor 14%,transparent)}
-.amx-panedesc{font-size:14px;line-height:20px;opacity:.88;overflow-wrap:anywhere}
-.amx-pane .amx-rbar{height:8px;border-radius:4px}
-.amx-pane .amx-rarity{font-size:12px;opacity:1}
-.amx-facts{display:flex;flex-direction:column;gap:4px;font-size:13px;opacity:.75}
+/* journal */
+.amx-chips{flex:none;display:flex;flex-wrap:wrap;gap:6px}
+.amx-jlist{flex:1 1 0;min-height:0;margin:0 !important;padding:0 6px 0 0 !important;overflow-x:hidden;overflow-y:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px;align-content:start}
+.amx-jlist > .amx-more{grid-column:1 / -1}
+.amx-jrow{display:flex;align-items:center;gap:10px;padding:6px 10px 6px 6px;border-radius:4px;border:1px solid transparent}
+.amx-jrow:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
+.amx-jrow.amx-changed{box-shadow:inset 3px 0 0 color-mix(in srgb,currentColor 60%,transparent)}
+.amw-root .amx-jrow .amw-rowicon{width:40px;height:40px;border-radius:3px}
+.amx-jrow .amx-ctitle,.amx-jrow .amx-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.amx-jrow .amw-rowtoggle{flex:none;min-width:0}
 
+/* ledger */
+.amx-llist{flex:1 1 0;min-height:0;margin:0 !important;padding:0 6px 0 0 !important;overflow-x:hidden;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
+.amx-lrow{display:flex;align-items:center;gap:12px;padding:8px 12px 8px 8px;border-radius:4px;border:1px solid transparent}
+.amx-lrow:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
+.amx-lrow.amx-changed{box-shadow:inset 3px 0 0 color-mix(in srgb,currentColor 60%,transparent)}
+.amw-root .amx-lrow .amw-rowicon{width:52px;height:52px;border-radius:3px}
+.amx-lrow .amx-text{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.amx-lrow .amx-ctitle,.amx-lrow .amx-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.amx-ldesc{font-size:12px;line-height:16px;opacity:.8;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.amx-lrow .amw-rowtoggle{flex:none;min-width:0}
 `;
 
 const fmtWhen = t => (t ? new Date(t * 1000).toLocaleString() : '');
@@ -722,7 +725,7 @@ function altMore(m) {
 const altEmpty = (m, stats) => h('div', { className: 'amw-empty' },
   stats ? 'No stat matches the search.' : (m.rows.length ? 'No achievement matches the search and filter.' : 'Steam reports no achievements for this game.'));
 
-// bottom row: Revert and Apply (with the bulk buttons in the showcase and split designs)
+// bottom row: Revert and Apply (with the bulk buttons in the designs that have them)
 function altFooter(m, opts) {
   const stats = altInStats(m);
   const st = stats ? m.statStatus : m.status;
@@ -730,7 +733,7 @@ function altFooter(m, opts) {
   const edits = stats ? Object.keys(m.statEdits).length : m.changed;
   const canApply = stats ? m.statWrites.length > 0 : m.changed > 0;
   const bulkAll = m.filter === 'All' && !m.search.trim();   // the list is every achievement, so the buttons can say "all"
-  return h('div', { className: 'amx-foot' },
+  return h('div', { key: 'foot', className: 'amx-foot' },
     // the status first (while there is one), then the note Classic shows in its side column
     h('div', { key: 'st', className: 'amx-status' },
       st.text ? h('span', { className: altStatusClass(st) }, st.text) : null,
@@ -869,68 +872,103 @@ function TableLayout({ m }) {
     ]);
 }
 
-/* ───── design: split (a list and a detail pane) ───── */
+/* ───── the new designs: shared parts ───── */
 
 const rarityTier = pct => (pct == null ? '' : pct >= 50 ? 'Common' : pct >= 20 ? 'Uncommon' : pct >= 5 ? 'Rare' : 'Ultra rare');
+const TIER_ORDER = ['Ultra rare', 'Rare', 'Uncommon', 'Common'];
+const rowTier = row => rarityTier(row.percent != null ? row.percent : null);
 
-function SplitLayout({ m }) {
+// the top row: the game, the unlock count and the Achievements / Stats buttons
+function altHeader(m, stats) {
+  return h('div', { key: 'head', className: 'amx-head' },
+    h('div', { className: 'amx-titles' },
+      h('div', { className: 'amx-title' }, m.gameName || TITLE),
+      h('div', { className: 'amx-subtitle' }, stats ? `${m.statDefs.length} stat${m.statDefs.length === 1 ? '' : 's'}` : `${m.unlockedNow} of ${m.rows.length} unlocked (${m.percent}%)`)),
+    altViewTabs(m, 'amx-seg'));
+}
+const altProgress = m => h('div', { key: 'progress', style: { flex: 'none' } }, h(API.ProgressBar, { nProgress: m.percent }));
+const altTools = m => h('div', { key: 'tools', className: 'amx-row', style: { flexWrap: 'nowrap' } }, altSearch(m), altFilter(m), altSort(m));
+// the stats view: a search box and the stat tiles
+function altStatsBody(m) {
+  return [
+    h('div', { key: 'tools', className: 'amx-row' }, altSearch(m)),
+    h('div', { key: 'grid', className: 'amx-grid DialogBody' }, m.listedStats.length ? m.listedStats.map(def => statTileEl(m, def)) : altEmpty(m, true)),
+  ];
+}
+const altToggle = (m, row, i) => h('div', { className: 'amw-rowtoggle' + (row.isProtected ? ' amw-protected' : ''), title: row.isProtected ? 'This achievement is protected.' : undefined },
+  row.isProtected ? h(ProtectedIcon) : null,
+  h(API.Toggle, { value: i.now, disabled: !!row.isProtected, onChange: v => m.setWanted(row, v) }));
+
+// one achievement as a row: the icon, the name with its status and tier, and the switch (Journal)
+function altRow(m, row) {
+  const i = rowInfo(m, row);
+  const tier = rarityTier(i.pct);
+  return h('div', { key: row.name, className: 'amx-jrow' + (i.edited ? ' amx-changed' : ''), title: i.desc || undefined },
+    h(AchievementIcon, { appId: m.appId, names: row.iconNames, dim: !i.now }),
+    h('div', { className: 'amx-text' },
+      h('div', { className: 'amx-ctitle', title: row.title }, row.title),
+      h('div', { className: 'amx-sub' }, (i.edited ? i.will : (i.now ? 'Unlocked' : 'Locked')) + (tier ? '  \u00b7  ' + tier : ''))),
+    altToggle(m, row, i));
+}
+
+/* ───── design: journal (a header with tier counts and a two-column list) ───── */
+
+function JournalLayout({ m }) {
   const stats = altInStats(m);
   const waiting = altWaiting(m);
-  const [sel, setSel] = React.useState('');
-  // the pinned row if it is still listed, otherwise the first one
-  const focus = m.visible.find(r => r.name === sel) || m.visible[0] || null;
-  const info = focus ? rowInfo(m, focus) : null;
-  const toggle = row => { if (!row.isProtected) m.setWanted(row, !m.wanted(row)); };
-  const srow = row => {
+  // how many of each rarity tier are unlocked, counting the changes that are staged
+  const counts = {};
+  m.rows.forEach(r => {
+    const t = rowTier(r);
+    if (!t) return;
+    const c = counts[t] || (counts[t] = { total: 0, on: 0 });
+    c.total++;
+    if (m.wanted(r)) c.on++;
+  });
+  const chips = TIER_ORDER.filter(t => counts[t]).map(t => h('span', { key: t, className: 'amx-pill', title: t + ': ' + counts[t].on + ' of ' + counts[t].total + ' unlocked' }, t + '  ' + counts[t].on + '/' + counts[t].total));
+  const jrow = row => altRow(m, row);
+  const list = m.shown.length
+    ? h('div', { key: 'list', className: 'amx-jlist DialogBody' }, m.shown.map(jrow), altMore(m))
+    : h('div', { key: 'list', className: 'amx-list DialogBody' }, altEmpty(m, false));
+  return h('div', { className: 'amx-wrap amx-journal' },
+    altHeader(m, stats),
+    stats ? null : altProgress(m),
+    stats || !chips.length ? null : h('div', { key: 'chips', className: 'amx-chips' }, chips),
+    waiting || (stats
+      ? [altStatsBody(m), altFooter(m, { bulk: true, status: true })]
+      : [altTools(m), list, altFooter(m, { bulk: true, status: true })]));
+}
+
+/* ───── design: ledger (a plain list with the description and rarity on every row) ───── */
+
+function LedgerLayout({ m }) {
+  const stats = altInStats(m);
+  const waiting = altWaiting(m);
+  const lrow = row => {
     const i = rowInfo(m, row);
-    return h('div', {
-      key: row.name, role: 'button', tabIndex: 0, onClick: () => setSel(row.name),
-      onKeyDown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(row.name); } },
-      className: 'amx-srow' + (focus && focus.name === row.name ? ' amx-picked' : '') + (i.edited ? ' amx-changed' : ''),
-    },
+    const status = i.edited ? i.will : (i.now ? 'Unlocked' : 'Locked');
+    const when = !i.edited && i.now ? i.unlocked.replace('Unlocked ', '') : '';          // the date goes last so it is the part that gets cut
+    const meta = [status, rarityTier(i.pct), i.pct != null ? i.pct.toFixed(1) + '% of players' : '', when].filter(Boolean).join('  \u00b7  ');
+    return h('div', { key: row.name, className: 'amx-lrow' + (i.edited ? ' amx-changed' : ''), title: i.desc || undefined },
       h(AchievementIcon, { appId: m.appId, names: row.iconNames, dim: !i.now }),
       h('div', { className: 'amx-text' },
         h('div', { className: 'amx-ctitle', title: row.title }, row.title),
-        h('div', { className: 'amx-sub' }, i.edited ? i.will : (i.now ? 'Unlocked' : 'Locked'))),
-      h('div', { className: 'amw-rowtoggle' + (row.isProtected ? ' amw-protected' : ''), onClick: e => e.stopPropagation(), title: row.isProtected ? 'This achievement is protected.' : undefined },
-        row.isProtected ? h(ProtectedIcon) : null,
-        h(API.Toggle, { value: i.now, disabled: !!row.isProtected, onChange: v => m.setWanted(row, v) })));
+        h('div', { className: 'amx-sub' }, meta),
+        i.desc ? h('div', { className: 'amx-ldesc' }, i.desc) : null),
+      altToggle(m, row, i));
   };
-  const pane = h('div', { key: 'pane', className: 'amx-pane DialogBody' },
-    !focus ? h('div', { className: 'amw-empty' }, m.rows.length ? 'No achievement matches the search and filter.' : 'Steam reports no achievements for this game.') : [
-      h('div', { key: 'head', className: 'amx-panehead' },
-        h(AchievementIcon, { appId: m.appId, names: focus.iconNames, dim: !info.now }),
-        h('div', { className: 'amx-text' },
-          h('div', { className: 'amx-ctitle' }, focus.title),
-          h('div', { className: 'amx-sub' }, info.edited ? info.will : (info.now ? 'Unlocked' : 'Locked')),
-          info.pct != null ? h('span', { className: 'amx-tier' }, rarityTier(info.pct)) : null)),
-      info.desc ? h('div', { key: 'desc', className: 'amx-panedesc' }, info.desc) : null,
-      info.pct != null ? h('div', { key: 'pct', className: 'amx-rarity' },
-        h('div', { className: 'amx-rbar' }, h('div', { className: 'amx-rfill', style: { width: Math.max(0, Math.min(100, info.pct)) + '%' } })),
-        h('span', null, info.pct.toFixed(1) + '% of players')) : null,
-      info.unlocked ? h('div', { key: 'facts', className: 'amx-facts' }, h('div', null, info.unlocked)) : null,
-      h('div', { key: 'act', className: 'amx-row' },
-        altBtn(focus.isProtected ? 'Protected' : info.edited ? 'Undo' : info.now ? 'Lock' : 'Unlock', () => toggle(focus),
-          { primary: true, disabled: !!focus.isProtected, title: focus.isProtected ? 'This achievement is protected.' : undefined }))]);
-  const list = h('div', { key: 'list', className: 'amx-splitlist' },
-    altSearch(m),
-    h('div', { className: 'amx-pair' }, altFilter(m), altSort(m)),
-    h('div', { className: 'amx-list DialogBody' }, m.shown.length ? [m.shown.map(srow), altMore(m)] : altEmpty(m, false)));
-  const statsGrid = h('div', { key: 'grid', className: 'amx-grid DialogBody' }, m.listedStats.length ? m.listedStats.map(def => statTileEl(m, def)) : altEmpty(m, true));
-  return h('div', { className: 'amx-wrap amx-splitwrap' },
-    h('div', { className: 'amx-head' },
-      h('div', { className: 'amx-titles' },
-        h('div', { className: 'amx-title' }, m.gameName || TITLE),
-        h('div', { className: 'amx-subtitle' }, stats ? `${m.statDefs.length} stat${m.statDefs.length === 1 ? '' : 's'}` : `${m.unlockedNow} of ${m.rows.length} unlocked (${m.percent}%)`)),
-      altViewTabs(m, 'amx-seg')),
-    waiting || [
-      stats ? [h('div', { key: 'tools', className: 'amx-row' }, altSearch(m)), statsGrid]
-        : h('div', { key: 'split', className: 'amx-split' }, list, pane),
-      altFooter(m, { bulk: true, status: true }),
-    ]);
+  const list = m.shown.length
+    ? h('div', { key: 'list', className: 'amx-llist DialogBody' }, m.shown.map(lrow), altMore(m))
+    : h('div', { key: 'list', className: 'amx-llist DialogBody' }, altEmpty(m, false));
+  return h('div', { className: 'amx-wrap amx-ledger' },
+    altHeader(m, stats),
+    stats ? null : altProgress(m),
+    waiting || (stats
+      ? [altStatsBody(m), altFooter(m, { bulk: true, status: true })]
+      : [altTools(m), list, altFooter(m, { bulk: true, status: true })]));
 }
 
-const ALT_LAYOUTS = { showcase: ShowcaseLayout, table: TableLayout, split: SplitLayout };
+const ALT_LAYOUTS = { showcase: ShowcaseLayout, table: TableLayout, journal: JournalLayout, ledger: LedgerLayout };
 
 function ManagerWindow({ appId, gameName, closeModal }) {
   const [phase, setPhase] = React.useState('loading');       // loading | ready | error
@@ -957,21 +995,19 @@ function ManagerWindow({ appId, gameName, closeModal }) {
   const [statsProblem, setStatsProblem] = React.useState('');
   const [statSearch, setStatSearch] = React.useState('');
   const [statConfirming, setStatConfirming] = React.useState(false);
-  const design = React.useMemo(readDesign, []);                // classic | showcase | table | split, chosen in the plugin's settings
+  const design = React.useMemo(readDesign, []);                // classic | showcase | table | journal | ledger, chosen in the plugin's settings
 
   React.useEffect(() => { alive.current = true; return () => { alive.current = false; clearTimeout(confirmTimer.current); }; }, []);
 
-  // Two things are checked once the window is drawn: whether Steam's own styling reached our navigation column (if not, our
-  // plain fallback look is switched on), and whether the theme has an accent colour for headings (Minimal Dark does).
+  // Two things are read once the window is drawn: whether the theme has an accent colour for headings (Minimal Dark does),
+  // and the colour of the dialog behind us.
   const rootRef = React.useRef(null);
-  const [look, setLook] = React.useState({ fallback: false, title: '', radius: '', backdropColor: '', backdropImage: '' });
+  const [look, setLook] = React.useState({ title: '', backdropColor: '', backdropImage: '' });
   React.useEffect(() => {
     const el = rootRef.current;
     if (!el || !el.ownerDocument || !el.ownerDocument.defaultView) return;
     try {
       const view = el.ownerDocument.defaultView;
-      const side = el.querySelector('.amw-side');
-      const bg = side ? view.getComputedStyle(side).backgroundColor : '';
       const accent = view.getComputedStyle(el).getPropertyValue('--minimal_dark_color').trim();
       // the colour the dialog behind us is painted with (the theme's, or Steam's own): the outermost wrapper that has one,
       // short of the page itself, because the inner wrappers carry the panel colour and the outer one the window colour
@@ -983,9 +1019,7 @@ function ManagerWindow({ appId, gameName, closeModal }) {
         const image = c.backgroundImage && c.backgroundImage !== 'none' ? c.backgroundImage : '';
         if (opaque || image) { backdropColor = opaque ? c.backgroundColor : ''; backdropImage = image; }
       }
-      const navItem = el.querySelector('.amw-nav-item');
-      const radius = navItem ? view.getComputedStyle(navItem).borderTopLeftRadius : '';
-      const next = { fallback: design === 'classic' && (bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent'), title: accent, radius, backdropColor, backdropImage };
+      const next = { title: accent, backdropColor, backdropImage };
       setLook(prev => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     } catch (e) { /* keep the defaults */ }
   }, [phase]);
@@ -1155,17 +1189,16 @@ function ManagerWindow({ appId, gameName, closeModal }) {
   const DButton = API.DialogButton || API.Button;
   const DPrimary = API.DialogButtonPrimary || API.DialogButton || API.Button;
 
-  // Steam's own class names for the parts of its Properties window (see the comment at CSS); ours are added next to them
   const statsAvailable = (platform === 'windows' || platform === 'linux') && statDefs.length > 0;
   const viewItem = (key, label, count) => h('div', {
     key: 'view-' + key, role: 'button',
-    className: 'amw-nav-item _1-vlriAtKYDViAEunue4VO Focusable' + (view === key ? ' amw-on _2DpXjzK3WWsOtUWUrcuOG7' : ''),
+    className: 'amw-nav-item' + (view === key ? ' amw-on' : ''),
     onClick: () => { setView(key); setConfirming(false); setStatConfirming(false); setNotice(null); },
-  }, h('div', { className: 'amw-label _2PPbMrzl8PKBwpkjYs9b0i' }, label), phase === 'ready' ? h('div', { className: 'amw-count' }, String(count)) : null);
+  }, h('div', { className: 'amw-label' }, label), phase === 'ready' ? h('div', { className: 'amw-count' }, String(count)) : null);
 
-  const sideColumn = h('div', { className: 'amw-side PageListColumn Panel _2kwFFHckg8jvnwJfg9-la8' },
-    h('div', { className: 'amw-game _2rjVTGz8aLvqOdz5v2gq5C' }, gameName || 'Achievements'),
-    h('div', { className: 'amw-nav _18QCu-7MTzd51UpVbYysDy' },
+  const sideColumn = h('div', { className: 'amw-side' },
+    h('div', { className: 'amw-game' }, gameName || 'Achievements'),
+    h('div', { className: 'amw-nav' },
       statsAvailable ? [viewItem('achievements', 'Achievements', rows.length), viewItem('stats', 'Stats', statDefs.length), h('div', { key: 'navsep', className: 'amw-navsep' })] : null,
       (view === 'achievements' || !statsAvailable) ? FILTERS.map(([key, label]) => {
         const count = key === 'All' ? rows.length
@@ -1174,9 +1207,9 @@ function ManagerWindow({ appId, gameName, closeModal }) {
           : changed;
         return h('div', {
           key, role: 'button',
-          className: 'amw-nav-item _1-vlriAtKYDViAEunue4VO Focusable' + (filter === key ? ' amw-on _2DpXjzK3WWsOtUWUrcuOG7' : ''),
+          className: 'amw-nav-item' + (filter === key ? ' amw-on' : ''),
           onClick: () => { setFilter(key); setLimit(PAGE); },
-        }, h('div', { className: 'amw-label _2PPbMrzl8PKBwpkjYs9b0i' }, label), phase === 'ready' ? h('div', { className: 'amw-count' }, String(count)) : null);
+        }, h('div', { className: 'amw-label' }, label), phase === 'ready' ? h('div', { className: 'amw-count' }, String(count)) : null);
       }) : null),
     h('div', { className: 'amw-side-note' }, 'Changes are applied to your Steam account and can be reverted at any time.'));
 
@@ -1184,11 +1217,11 @@ function ManagerWindow({ appId, gameName, closeModal }) {
     h('div', { key: 'backdrop', className: 'amw-backdrop', style: { backgroundColor: look.backdropColor || undefined, backgroundImage: look.backdropImage || undefined } }),
     h('div', {
         key: 'root', ref: rootRef,
-        className: 'amw-root _2sssIwe0duyIrFvat2oXzH' + (look.fallback ? ' amw-fallback' : '') + (design === 'classic' ? '' : ' amw-alt amx-design-' + design),
-        style: (look.title || look.radius) ? { '--amw-title': look.title || undefined, '--amw-rowr': look.radius || undefined } : undefined,
+        className: 'amw-root' + (design === 'classic' ? '' : ' amw-alt amx-design-' + design),
+        style: look.title ? { '--amw-title': look.title } : undefined,
       },
       h('style', null, design === 'classic' ? CSS : CSS + ALT_CSS),
-      design === 'classic' ? sideColumn : null, h('div', { className: 'amw-main DialogContent_InnerWidth' }, main)),
+      design === 'classic' ? sideColumn : null, h('div', { className: 'amw-main' }, main)),
   ];
 
   // one line at the bottom: the question while confirming, otherwise the last result or the number of changes
@@ -1283,7 +1316,7 @@ function ManagerWindow({ appId, gameName, closeModal }) {
       h('div', { key: 'tools', className: 'amw-tools' },
         h('div', { className: 'amw-search' },
           h(API.TextField, { value: statSearch, placeholder: 'Search stats...', onChange: e => setStatSearch(e.target.value) }))),
-      h('div', { key: 'list', className: 'amw-list DialogBody' },
+      h('div', { key: 'list', className: 'amw-list' },
         listed.length === 0 ? h('div', { className: 'amw-empty' }, 'No stat matches the search.') : listed.map(statRow)),
       h('div', { key: 'foot', className: 'amw-foot' },
         h('div', { className: 'amw-status ' + statStatus.cls }, statStatus.text),
@@ -1326,7 +1359,7 @@ function ManagerWindow({ appId, gameName, closeModal }) {
         h(API.TextField, { value: search, placeholder: 'Search achievements...', onChange: e => { setSearch(e.target.value); setLimit(PAGE); } })),
       h('div', { className: 'amw-sort' },
         h(API.Dropdown, { rgOptions: SORTS.map(s => ({ label: s, data: s })), selectedOption: sort, onChange: o => setSort(o.data), contextMenuPositionOptions: { bMatchWidth: false } }))),
-    h('div', { key: 'list', className: 'amw-list DialogBody' },
+    h('div', { key: 'list', className: 'amw-list' },
       shown.length === 0
         ? h('div', { className: 'amw-empty' }, rows.length ? 'No achievement matches the search and filter.' : 'Steam reports no achievements for this game.')
         : shown.map(rowEl),
@@ -1507,7 +1540,7 @@ function findLooseAnchor(doc) {
 //   copy((await __achievementManager.diagnose(863550, 'Title or ACH_NAME')).join('\n'))   plus a verdict for one or more achievements (title or API name)
 // Read-only. It runs the status helper once (Steam may show you as in-game for a moment) and compares what the game's schema,
 // Steam's own list for your account and Steam's public numbers say. Returns the report as an array of lines.
-// Refresh only Steam's game-page achievement query; the summary and status queries derive from its updated timestamp.
+// Refresh Steam's game-page achievement queries: the server data (count, icons) and the local Library data.
 async function refreshSteamGameAchievements(appId) {
   try {
     const lib = libraryWindow();
@@ -1516,19 +1549,26 @@ async function refreshSteamGameAchievements(appId) {
 
     const seen = new Set();
     let client;
+
     for (const el of doc.querySelectorAll('*')) {
       const key = Object.keys(el).find(k => k.startsWith('__reactFiber$'));
       if (!key) continue;
+
       let fiber = el[key];
+
       while (fiber && !seen.has(fiber)) {
         seen.add(fiber);
+
         const candidate = fiber.memoizedProps && fiber.memoizedProps.client;
+
         if (candidate && typeof candidate.getQueryCache === 'function') {
           client = candidate;
           break;
         }
+
         fiber = fiber.return;
       }
+
       if (client) break;
     }
 
@@ -1538,21 +1578,48 @@ async function refreshSteamGameAchievements(appId) {
     }
 
     const id = Number(appId);
-    const queries = client.getQueryCache().getAll().filter(query => {
-      const key = query.queryKey;
-      return key && key[0] === 'achievements' && key[1] === id && key[2] === 'user_achievements';
-    });
-    const query = queries.find(item => typeof item.getObserversCount === 'function' && item.getObserversCount() > 0) ||
-      queries.sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)[0];
+    const queries = client.getQueryCache().getAll();
 
-    if (!query) {
-      console.warn('[Achievement Manager] Steam has no cached user-achievements query for app', id);
+    const findQuery = type => {
+      const matches = queries.filter(query => {
+        const key = query.queryKey;
+
+        return key &&
+          key[0] === 'achievements' &&
+          key[1] === id &&
+          key[2] === type;
+      });
+
+      return matches.find(query =>
+        typeof query.getObserversCount === 'function' &&
+        query.getObserversCount() > 0
+      ) || matches.sort((a, b) =>
+        b.state.dataUpdatedAt - a.state.dataUpdatedAt
+      )[0];
+    };
+
+    const userQuery = findQuery('user_achievements');
+    const localQuery = findQuery('local_user_achievements');
+
+    if (!userQuery && !localQuery) {
+      console.warn('[Achievement Manager] No cached achievement queries found for app', id);
       return false;
     }
 
-    await query.fetch();
-    console.info('[Achievement Manager] refreshed Steam game-page achievement data for app', id);
-    return true;
+    if (userQuery) {
+      await userQuery.fetch();
+      console.info('[Achievement Manager] refreshed server achievement data for app', id);
+    }
+
+    if (localQuery) {
+      await localQuery.fetch();
+      console.info('[Achievement Manager] refreshed local Library achievement data for app', id);
+    } else {
+      console.warn('[Achievement Manager] Local achievement query not found for app', id);
+    }
+
+    return !!localQuery;
+
   } catch (e) {
     console.warn('[Achievement Manager] could not refresh Steam game-page achievement data', e);
     return false;
@@ -1583,8 +1650,9 @@ async function diagnose(appId, names) {
     try { res = await callBackend('am_status', { steam_app_id: id }); }
     catch (e) { res = { ok: false, error: 'backend_unreachable', detail: String((e && e.message) || e) }; }
     if (!res || !res.ok) {
-      say('STATUS FAILED: ' + ((res && res.error) || 'no answer') + (res && res.detail ? ' [' + res.detail + ']' : ''));
+      say('STATUS FAILED: ' + ((res && res.error) || 'no answer') + (res && res.detail ? ' [' + res.detail + ']' : '') + (res && res.result != null ? ' (Steam result ' + res.result + ')' : ''));
       say('meaning: ' + explain(res));
+      if (res && res.probe) say('silent probe: ' + res.probe);
       return out;
     }
     const steamNames = Object.keys(res.achievements || {});
@@ -1982,15 +2050,11 @@ const CLASS_DOCS = [
     "items": [
       {
         "selector": ".amw-root",
-        "about": "The whole window. It is fixed and fills the popup. Steam's own Properties-window root class is on it too (_2sssIwe0duyIrFvat2oXzH)."
+        "about": "The whole window. It is fixed and fills the popup."
       },
       {
         "selector": ".amw-backdrop",
         "about": "A full-window layer under the window, painted with the colour of the dialog behind it. Restyle it if your theme draws the window background differently."
-      },
-      {
-        "selector": ".amw-fallback",
-        "about": "Added to .amw-root only when Steam's own styling of the classes below is missing (a Steam update renamed them). Not present normally."
       }
     ]
   },
@@ -2000,27 +2064,27 @@ const CLASS_DOCS = [
     "items": [
       {
         "selector": ".amw-side",
-        "about": "The navigation column. Also has .PageListColumn, .Panel and ._2kwFFHckg8jvnwJfg9-la8."
+        "about": "The navigation column."
       },
       {
         "selector": ".amw-game",
-        "about": "The game name at the top of the column. Also has ._2rjVTGz8aLvqOdz5v2gq5C."
+        "about": "The game name at the top of the column."
       },
       {
         "selector": ".amw-nav",
-        "about": "The list of entries. Also has ._18QCu-7MTzd51UpVbYysDy."
+        "about": "The list of entries."
       },
       {
         "selector": ".amw-nav-item",
-        "about": "One entry (All achievements, Unlocked, Locked, Changed). Also has ._1-vlriAtKYDViAEunue4VO and .Focusable."
+        "about": "One entry (All achievements, Unlocked, Locked, Changed)."
       },
       {
         "selector": ".amw-nav-item.amw-on",
-        "about": "The selected entry. Also has ._2DpXjzK3WWsOtUWUrcuOG7."
+        "about": "The selected entry."
       },
       {
         "selector": ".amw-label",
-        "about": "The entry's text. Also has ._2PPbMrzl8PKBwpkjYs9b0i."
+        "about": "The entry's text."
       },
       {
         "selector": ".amw-count",
@@ -2038,7 +2102,7 @@ const CLASS_DOCS = [
     "items": [
       {
         "selector": ".amw-main",
-        "about": "The content panel. Also has .DialogContent_InnerWidth."
+        "about": "The content panel."
       },
       {
         "selector": ".amw-head",
@@ -2070,7 +2134,7 @@ const CLASS_DOCS = [
       },
       {
         "selector": ".amw-list",
-        "about": "The scrolling list of achievements. Also has .DialogBody. Its bottom edge fades out with a mask."
+        "about": "The scrolling list of achievements. Its bottom edge fades out with a mask."
       },
       {
         "selector": ".amw-empty",
@@ -2226,15 +2290,15 @@ const CLASS_DOCS = [
   },
   {
     "group": "Other designs: shared",
-    "blurb": "Window design set to Showcase, Table or Split",
+    "blurb": "Window design set to Showcase, Table, Journal or Ledger",
     "items": [
       {
         "selector": ".amw-alt",
-        "about": "Added to .amw-root in every design except Classic, together with .amx-design-showcase, .amx-design-table or .amx-design-split. These designs have no navigation column."
+        "about": "Added to .amw-root in every design except Classic, together with .amx-design-showcase, .amx-design-table, .amx-design-journal or .amx-design-ledger. These designs have no navigation column."
       },
       {
         "selector": ".amx-wrap",
-        "about": "The content of the window (padding and spacing). Also has .amx-showcase, .amx-table or .amx-splitwrap."
+        "about": "The content of the window (padding and spacing). Also has .amx-showcase, .amx-table, .amx-journal or .amx-ledger."
       },
       {
         "selector": ".amx-head",
@@ -2295,20 +2359,34 @@ const CLASS_DOCS = [
     ]
   },
   {
-    "group": "Split design",
-    "blurb": "A list on the left, a detail pane on the right",
+    "group": "Journal design",
+    "blurb": "A header with tier counts and a two-column list",
     "items": [
       {
-        "selector": ".amx-splitlist",
-        "about": "The left column with the filters, search, sort and the list of rows."
+        "selector": ".amx-chips",
+        "about": "The row of rarity-tier counts under the progress bar. Each count is an .amx-pill."
       },
       {
-        "selector": ".amx-srow",
-        "about": "One row of the list. Gets .amx-picked while shown in the pane and .amx-changed while a change is staged."
+        "selector": ".amx-jlist",
+        "about": "The two-column list of rows (also has Steam's .DialogBody)."
       },
       {
-        "selector": ".amx-pane",
-        "about": "The detail pane (also has Steam's .DialogBody). .amx-panehead holds the big icon and title, .amx-tier the rarity tier and .amx-panedesc the description."
+        "selector": ".amx-jrow",
+        "about": "One row: the icon, the name and its status, and the switch. Gets .amx-changed while a change is staged."
+      }
+    ]
+  },
+  {
+    "group": "Ledger design",
+    "blurb": "A plain list with the description and rarity on every row",
+    "items": [
+      {
+        "selector": ".amx-llist",
+        "about": "The list (also has Steam's .DialogBody)."
+      },
+      {
+        "selector": ".amx-lrow",
+        "about": "One row: the icon, .amx-text (the name, the status line and .amx-ldesc, the description) and the switch. Gets .amx-changed while a change is staged."
       }
     ]
   },
@@ -2494,7 +2572,7 @@ async function main() {
     diagnose,
     linuxProbe,
     // what the window found in its own page (for bug reports): are Steam's Properties-window classes styled, and the theme accent
-    look: () => { const el = document.querySelector('.amw-root'); return el ? { classes: el.className, fallback: el.classList.contains('amw-fallback') } : null; },
+    look: () => { const el = document.querySelector('.amw-root'); return el ? { classes: el.className } : null; },
   };
   // the library window is built by Steam's UI, so wait until its services are up
   try {
