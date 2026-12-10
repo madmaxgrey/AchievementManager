@@ -47,7 +47,6 @@ Pick one in the plugin's settings under **Window design**. The choice applies th
 | **Journal** | A header with a count for each rarity tier and a two-column list |
 | **Ledger** | A plain list with the description and rarity on every row |
 
-> The Split design from 1.x was replaced. A saved Split choice moves to Journal. In every design except Classic the filter is a dropdown.
 
 ## 📦 Install
 
