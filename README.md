@@ -5,19 +5,18 @@
 A [Millennium](https://steambrew.app) plugin that adds an **Achievement Manager** button next to *View My Achievements* on a game's page. It opens a window styled like Steam's own Properties window.
 
 <p>
-  <img src="https://img.shields.io/github/v/release/madmaxgrey/AchievementManager?style=for-the-badge&color=22d3ee&labelColor=0b0f1a" />
-  <img src="https://img.shields.io/github/stars/madmaxgrey/AchievementManager?style=for-the-badge&color=22d3ee&labelColor=0b0f1a" />
-  <img src="https://img.shields.io/github/license/madmaxgrey/AchievementManager?style=for-the-badge&color=22d3ee&labelColor=0b0f1a" />
-  <img src="https://img.shields.io/badge/Windows%20%7C%20Linux-0b0f1a?style=for-the-badge&logo=steam&logoColor=white" />
+  <img src="https://img.shields.io/github/v/release/madmaxgrey/AchievementManager?style=flat-square&color=22d3ee&labelColor=0b0f1a" />
+  <img src="https://img.shields.io/github/stars/madmaxgrey/AchievementManager?style=flat-square&color=22d3ee&labelColor=0b0f1a" />
+  <img src="https://img.shields.io/github/downloads/madmaxgrey/AchievementManager/total?style=flat-square&color=22d3ee&labelColor=0b0f1a" />
+  <img src="https://img.shields.io/github/license/madmaxgrey/AchievementManager?style=flat-square&color=22d3ee&labelColor=0b0f1a" />
+  <img src="https://img.shields.io/badge/Windows%20%7C%20Linux-0b0f1a?style=flat-square&logo=steam&logoColor=white" />
 </p>
 
 [**Features**](#-features) · [**Designs**](#-window-designs) · [**Install**](#-install) · [**Notes**](#-notes) · [**Building**](#-building)
 
 </div>
 
----
-
-## ✨ Features
+### ✨ Features
 
 **Manage achievements**
 - Every achievement of the game as a card: icon, name, description, unlock date and a **toggle**
@@ -33,7 +32,7 @@ A [Millennium](https://steambrew.app) plugin that adds an **Achievement Manager*
 - After a successful Apply, the plugin refreshes Steam's cached achievement data for that game page, so re-locked achievements update without restarting or reloading the Steam UI
 - **Silent mode** (off by default, switch it on in the plugin settings): unlocks, locks and stat edits are made without Steam showing you as playing the game to your friends. If it does not work for a game, turn it off to use the normal way
 
-## 🎨 Window designs
+### 🎨 Window designs
 
 Pick one in the plugin's settings under **Window design**. The choice applies the next time the window opens.
 
@@ -46,7 +45,7 @@ Pick one in the plugin's settings under **Window design**. The choice applies th
 | **Ledger** | A plain list with the description and rarity on every row |
 
 
-## 📦 Install
+### 📦 Install
 
 Grab `achievement-manager.star` from the [**Releases**](https://github.com/madmaxgrey/AchievementManager/releases) page, or build it from this source (see [Building](#-building)).
 
@@ -60,7 +59,7 @@ Grab `achievement-manager.star` from the [**Releases**](https://github.com/madma
 2. Open **Millennium → Plugins**, enable **Achievement Manager**, restart if asked.
 3. Open a game's page in your library and click **Achievement Manager**, the button next to *View My Achievements*.
 
-## 📝 Notes
+### 📝 Notes
 
 > [!IMPORTANT]
 > **Windows and Linux.** The plugin detects the system and picks its helper. On Linux the helper is a Python script, so `python3` (3.6 or newer) must be installed on your system. Steam's newer 64-bit Linux client runs inside a container that has no Python of its own; the plugin then starts the helper on your system through Steam's launcher (`steam-runtime-launch-client --host`), so the system `python3` is still the one used.
@@ -89,7 +88,7 @@ For example, `steam://achievementmanager/open/220` opens the manager for Half-Li
 
 </details>
 
-## 🔨 Building
+### 🔨 Building
 
 The plugin is a [Starlight](https://www.npmjs.com/package/@steambrew/starlight) project (`millennium.toml`).
 
@@ -120,11 +119,11 @@ frontend/index.tsx                      button injection, the manager window and
 
 </details>
 
-## 📄 License
+### 📄 License
 
 MIT, see `LICENSE`. Maintained by [madmaxgrey](https://github.com/madmaxgrey).
 
-## 🙏 Acknowledgements
+### 🙏 Acknowledgements
 
 The helper follows the approach of [gibbed/SteamAchievementManager](https://github.com/gibbed/SteamAchievementManager) (Steam's stats schema file).
 
