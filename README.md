@@ -5,11 +5,11 @@
 A [Millennium](https://steambrew.app) plugin that adds an **Achievement Manager** button next to *View My Achievements* on a game's page. It opens a window styled like Steam's own Properties window.
 
 <p>
-  <img src="https://img.shields.io/github/v/release/madmaxgrey/AchievementManager?style=flat-square&color=22d3ee&labelColor=0b0f1a" />
-  <img src="https://img.shields.io/github/stars/madmaxgrey/AchievementManager?style=flat-square&color=22d3ee&labelColor=0b0f1a" />
-  <img src="https://img.shields.io/github/downloads/madmaxgrey/AchievementManager/total?style=flat-square&color=22d3ee&labelColor=0b0f1a" />
-  <img src="https://img.shields.io/github/license/madmaxgrey/AchievementManager?style=flat-square&color=22d3ee&labelColor=0b0f1a" />
-  <img src="https://img.shields.io/badge/Windows%20%7C%20Linux-0b0f1a?style=flat-square&logo=steam&logoColor=white" />
+  <img src="https://img.shields.io/github/v/release/madmaxgrey/AchievementManager?style=flat&color=b062fd&labelColor=14101f" />
+  <img src="https://img.shields.io/github/stars/madmaxgrey/AchievementManager?style=flat&color=b062fd&labelColor=14101f" />
+  <img src="https://img.shields.io/github/downloads/madmaxgrey/AchievementManager/total?style=flat&color=b062fd&labelColor=14101f" />
+  <img src="https://img.shields.io/github/license/madmaxgrey/AchievementManager?style=flat&color=b062fd&labelColor=14101f" />
+  <img src="https://img.shields.io/badge/Windows%20%7C%20Linux-14101f?style=flat&logo=steam&logoColor=white" />
 </p>
 
 [**Features**](#-features) · [**Designs**](#-window-designs) · [**Install**](#-install) · [**Notes**](#-notes) · [**Building**](#-building)
