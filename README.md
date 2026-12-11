@@ -2,8 +2,6 @@
 
 <img src="assets/banner.svg" alt="Achievement Manager" width="100%" />
 
-### Unlock or lock your Steam achievements right from the library
-
 A [Millennium](https://steambrew.app) plugin that adds an **Achievement Manager** button next to *View My Achievements* on a game's page. It opens a window styled like Steam's own Properties window.
 
 <p>
