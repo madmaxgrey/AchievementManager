@@ -1,6 +1,6 @@
 {
   "name": "achievement-manager",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "scripts": {
     "dev": "starlight watch",
     "build": "starlight pack",
