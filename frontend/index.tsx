@@ -2588,7 +2588,18 @@ export default definePlugin(() => {
   main();
   return {
     title: 'Achievement Manager',
-    icon: React.createElement('span', null),
+	icon: h('svg', {
+	  viewBox: '0 0 24 24',
+	  width: 20,
+	  height: 20,
+	  fill: 'none',
+	  stroke: 'currentColor',
+	  strokeWidth: 1.7,
+	  strokeLinecap: 'round',
+	  strokeLinejoin: 'round',
+	}, h('path', {
+	  d: 'M8 21h8M12 17v4M7 3h10v8a5 5 0 0 1-10 0zM7 5H3v3a5 5 0 0 0 5 5M17 5h4v3a5 5 0 0 1-5 5'
+	})),
     content: React.createElement(SettingsPanel),
   };
 });
